@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Japa Tracker - Admin Dashboard</title>
+  <meta name="description" content="Manage devotee profiles, register new devotees, and monitor collective spiritual metrics.">
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    .admin-controls {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 32px;
+      margin-top: 32px;
+    }
+    @media (min-width: 900px) {
+      .admin-controls {
+        grid-template-columns: 350px 1fr;
+      }
+    }
+    .search-box {
+      margin-bottom: 16px;
+      display: flex;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container" style="flex-direction: column; justify-content: flex-start;">
+    <div class="nav-bar">
+      <div class="nav-user">
+        <div class="avatar" style="background: linear-gradient(135deg, #ef4444, var(--accent-amber)); color: white;">A</div>
+        <div>
+          <h3>Administrator</h3>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">Secure Control Portal</span>
+        </div>
+      </div>
+      <a href="#" id="logoutBtn" class="logout-link">Sign Out</a>
+    </div>
+
+    <!-- Aggregate Stats Cards -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">Total Devotees</span>
+        <span class="stat-value" id="statDevotees">0</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Total Collective Japa</span>
+        <span class="stat-value" id="statJapa">0</span>
+      </div>
+    </div>
+
+    <div class="admin-controls">
+      <!-- Left Column: Admin Create Devotee Form -->
+      <div class="panel">
+        <h2 class="panel-title">Add New Devotee</h2>
+        <div id="adminAlertContainer"></div>
+        <form id="adminAddForm" onsubmit="handleAdminAddDevotee(event)">
+          <div class="form-group">
+            <label class="form-label" for="addName">Name</label>
+            <input type="text" id="addName" class="form-input" placeholder="Full Name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="addGotra">Gotra</label>
+            <input type="text" id="addGotra" class="form-input" placeholder="e.g. Bharadwaja" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="addAge">Age</label>
+            <input type="number" id="addAge" class="form-input" min="1" max="150" placeholder="Age" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="addPhone">Phone</label>
+            <input type="tel" id="addPhone" class="form-input" placeholder="Phone Number" required>
+          </div>
+          <button type="submit" id="addSubmitBtn" class="btn btn-primary" style="margin-top: 8px;">Create Devotee</button>
+        </form>
+      </div>
+
+      <!-- Right Column: Devotees List and Management -->
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 16px;">
+          <h2 style="font-size: 1.4rem;">Devotee Management</h2>
+          <div class="search-box">
+            <input type="text" id="searchBar" class="form-input" placeholder="Search by name, ID, gotra..." oninput="handleSearch()" style="padding: 10px 14px; max-width: 240px; font-size: 0.85rem;">
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table" id="devoteeTable">
+            <thead>
+              <tr>
+                <th>Devotee ID</th>
+                <th>Name</th>
+                <th>Gotra</th>
+                <th>Age</th>
+                <th>Phone</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="devoteeBody">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px 0;">
+                  No devotees found. Add your first devotee on the left panel.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generated ID Modal for Admin creation -->
+  <div class="modal-overlay" id="adminSuccessModal">
+    <div class="modal-content">
+      <h2 style="font-size: 1.8rem; color: var(--text-main); margin-bottom: 8px;">Devotee Registered!</h2>
+      <p style="color: var(--text-muted); font-size: 0.95rem;">Devotee account created successfully. Unique login ID is:</p>
+      
+      <div class="id-badge" id="adminGeneratedId">SGS01</div>
+      
+      <button class="copy-btn" id="copyBtn" onclick="copyIdToClipboard()">
+        <span id="copyBtnText">Copy to Clipboard</span>
+      </button>
+      
+      <button onclick="closeAdminModal()" class="btn btn-primary">Close and Refresh</button>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Daily Japa Tracking System. Elevate your spiritual metrics.</p>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    // Safeguard route
+    if (checkAuth('admin')) {
+      loadAdminDashboard();
+    }
+
+    let allDevotees = [];
+    let currentGeneratedId = '';
+
+    async function loadAdminDashboard() {
+      try {
+        const response = await fetch('/api/admin/stats', {
+          headers: getHeaders()
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          allDevotees = data.stats.devotees;
+          
+          // Populate Stats
+          document.getElementById('statDevotees').textContent = data.stats.totalDevotees;
+          document.getElementById('statJapa').textContent = data.stats.totalJapaCount.toLocaleString();
+
+          // Render Devotees
+          renderDevoteesTable(allDevotees);
+        } else if (response.status === 401 || response.status === 403) {
+          removeToken();
+          window.location.href = 'index.html';
+        }
+      } catch (err) {
+        console.error('Error fetching admin dashboard statistics:', err);
+      }
+    }
+
+    function renderDevoteesTable(devoteesList) {
+      const tbody = document.getElementById('devoteeBody');
+      if (!devoteesList || devoteesList.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 32px 0;">
+              No devotees found. Add your first devotee on the left panel.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = devoteesList.map(devotee => `
+        <tr>
+          <td style="font-weight: 700; color: var(--accent-saffron); font-family: var(--font-heading);">${devotee.devoteeId}</td>
+          <td style="font-weight: 500;">${devotee.name}</td>
+          <td>${devotee.gotra}</td>
+          <td>${devotee.age}</td>
+          <td>${devotee.phone}</td>
+          <td style="text-align: right;">
+            <button onclick="handleDeleteDevotee('${devotee.devoteeId}', '${devotee.name}')" class="action-btn-danger">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Dynamic Client Search Filter
+    function handleSearch() {
+      const query = document.getElementById('searchBar').value.toLowerCase().trim();
+      if (!query) {
+        renderDevoteesTable(allDevotees);
+        return;
+      }
+
+      const filtered = allDevotees.filter(devotee => 
+        devotee.name.toLowerCase().includes(query) || 
+        devotee.devoteeId.toLowerCase().includes(query) || 
+        devotee.gotra.toLowerCase().includes(query) ||
+        devotee.phone.includes(query)
+      );
+      renderDevoteesTable(filtered);
+    }
+
+    // Admin Add Devotee Form Submission
+    async function handleAdminAddDevotee(event) {
+      event.preventDefault();
+      clearAlert('adminAlertContainer');
+
+      const name = document.getElementById('addName').value.trim();
+      const gotra = document.getElementById('addGotra').value.trim();
+      const age = document.getElementById('addAge').value.trim();
+      const phone = document.getElementById('addPhone').value.trim();
+      const submitBtn = document.getElementById('addSubmitBtn');
+
+      if (!name || !gotra || !age || !phone) {
+        showAlert('adminAlertContainer', 'Please fill in all fields.', 'error');
+        return;
+      }
+
+      if (isNaN(age) || parseInt(age, 10) <= 0) {
+        showAlert('adminAlertContainer', 'Please enter a valid age.', 'error');
+        return;
+      }
+
+      if (!validatePhone(phone)) {
+        showAlert('adminAlertContainer', 'Please enter a valid phone number.', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      try {
+        const response = await fetch('/api/admin/devotees', {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify({ name, gotra, age, phone })
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          currentGeneratedId = data.devoteeId;
+          document.getElementById('adminGeneratedId').textContent = currentGeneratedId;
+          
+          // Show the ID modal
+          document.getElementById('adminSuccessModal').classList.add('active');
+          
+          // Clear inputs
+          document.getElementById('adminAddForm').reset();
+        } else {
+          showAlert('adminAlertContainer', data.message || 'Failed to add devotee.', 'error');
+        }
+      } catch (err) {
+        console.error('Error adding devotee:', err);
+        showAlert('adminAlertContainer', 'Network error. Please try again.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    function copyIdToClipboard() {
+      if (currentGeneratedId) {
+        copyToClipboard(currentGeneratedId);
+      }
+    }
+
+    function closeAdminModal() {
+      document.getElementById('adminSuccessModal').classList.remove('active');
+      loadAdminDashboard();
+    }
+
+    // Delete Devotee
+    async function handleDeleteDevotee(devoteeId, name) {
+      const confirmDelete = confirm(`Are you sure you want to delete ${name} (${devoteeId})? This action will also delete all their daily submissions and is irreversible.`);
+      if (!confirmDelete) return;
+
+      try {
+        const response = await fetch(`/api/admin/devotees/${devoteeId}`, {
+          method: 'DELETE',
+          headers: getHeaders()
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          alert(data.message);
+          loadAdminDashboard();
+        } else {
+          alert(data.message || 'Failed to delete devotee.');
+        }
+      } catch (err) {
+        console.error('Error deleting devotee:', err);
+        alert('Network error. Failed to delete devotee.');
+      }
+    }
+  </script>
+</body>
+</html>

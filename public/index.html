@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Japa Tracker - Sign In</title>
+  <meta name="description" content="Securely log in to track your daily devotional Japa counts and view progress.">
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    .login-tabs {
+      display: flex;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-light);
+    }
+    .login-tab {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-family: var(--font-heading);
+      font-size: 1rem;
+      font-weight: 500;
+      transition: var(--transition-smooth);
+    }
+    .login-tab.active {
+      color: var(--accent-saffron);
+      border-bottom: 2px solid var(--accent-saffron);
+    }
+    .login-section {
+      display: none;
+    }
+    .login-section.active {
+      display: block;
+      animation: slideIn 0.3s ease-out;
+    }
+    .register-prompt {
+      text-align: center;
+      margin-top: 24px;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    <div class="card login-card">
+      <!-- Top-left & Top-right Spiritual Images -->
+      <img src="images/gayatri.png" alt="Gayatri Devi" class="login-card-img login-card-img-left">
+      <img src="images/guru.png" alt="SGS Guru" class="login-card-img login-card-img-right">
+
+      <div class="brand-header">
+        <h1 class="brand-title">JAPA TRACKER</h1>
+        <p class="brand-subtitle">DAILY SPIRITUAL SADHANA</p>
+      </div>
+
+      <div class="login-tabs">
+        <button type="button" class="login-tab active" id="tabDevotee" onclick="switchTab('devotee')">Devotee Login</button>
+        <button type="button" class="login-tab" id="tabAdmin" onclick="switchTab('admin')">Admin Login</button>
+      </div>
+
+      <div id="alertContainer"></div>
+
+      <!-- Devotee Login Section -->
+      <div id="devoteeSection" class="login-section active">
+        <form id="devoteeLoginForm" onsubmit="handleDevoteeLogin(event)">
+          <div class="form-group">
+            <label class="form-label" for="devoteeId">Devotee ID</label>
+            <input type="text" id="devoteeId" class="form-input" placeholder="e.g. SGS01" autocomplete="off" required>
+          </div>
+          <button type="submit" id="devoteeSubmitBtn" class="btn btn-primary">Sign In</button>
+        </form>
+      </div>
+
+      <!-- Admin Login Section -->
+      <div id="adminSection" class="login-section">
+        <form id="adminLoginForm" onsubmit="handleAdminLogin(event)">
+          <div class="form-group">
+            <label class="form-label" for="adminId">Admin ID</label>
+            <input type="text" id="adminId" class="form-input" value="ADMIN-001" placeholder="ADMIN-001" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adminPassword">Password</label>
+            <input type="password" id="adminPassword" class="form-input" placeholder="••••••••" required>
+          </div>
+          <button type="submit" id="adminSubmitBtn" class="btn btn-primary">Admin Sign In</button>
+        </form>
+      </div>
+
+      <p class="register-prompt">
+        First time here? <a href="register.html">Register as Devotee</a>
+      </p>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Daily Japa Tracking System. Elevate your spiritual metrics.</p>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    // Security redirect check: if already logged in, route them accordingly
+    const activeUser = getUser();
+    if (activeUser && getToken()) {
+      if (activeUser.role === 'admin') {
+        window.location.href = 'admin.html';
+      } else {
+        window.location.href = 'dashboard.html';
+      }
+    }
+
+    // Toggle devotee/admin login panels
+    function switchTab(role) {
+      clearAlert('alertContainer');
+      const tabDevotee = document.getElementById('tabDevotee');
+      const tabAdmin = document.getElementById('tabAdmin');
+      const devoteeSection = document.getElementById('devoteeSection');
+      const adminSection = document.getElementById('adminSection');
+
+      if (role === 'devotee') {
+        tabDevotee.classList.add('active');
+        tabAdmin.classList.remove('active');
+        devoteeSection.classList.add('active');
+        adminSection.classList.remove('active');
+      } else {
+        tabDevotee.classList.remove('active');
+        tabAdmin.classList.add('active');
+        devoteeSection.classList.remove('active');
+        adminSection.classList.add('active');
+      }
+    }
+
+    // Devotee Login Logic
+    async function handleDevoteeLogin(event) {
+      event.preventDefault();
+      clearAlert('alertContainer');
+      const devoteeId = document.getElementById('devoteeId').value.trim();
+      const submitBtn = document.getElementById('devoteeSubmitBtn');
+
+      if (!devoteeId) {
+        showAlert('alertContainer', 'Please enter your Devotee ID.', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ devoteeId })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+          setToken(data.token);
+          setUser(data.user);
+          showAlert('alertContainer', 'Login successful. Redirecting...', 'success');
+          setTimeout(() => {
+            window.location.href = 'dashboard.html';
+          }, 1000);
+        } else {
+          showAlert('alertContainer', data.message || 'Invalid Devotee ID', 'error');
+          submitBtn.disabled = false;
+        }
+      } catch (err) {
+        console.error('Login error:', err);
+        showAlert('alertContainer', 'Network error. Please try again.', 'error');
+        submitBtn.disabled = false;
+      }
+    }
+
+    // Admin Login Logic
+    async function handleAdminLogin(event) {
+      event.preventDefault();
+      clearAlert('alertContainer');
+      const adminId = document.getElementById('adminId').value.trim();
+      const password = document.getElementById('adminPassword').value;
+      const submitBtn = document.getElementById('adminSubmitBtn');
+
+      if (!adminId || !password) {
+        showAlert('alertContainer', 'Please fill in all fields.', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ devoteeId: adminId, password })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+          setToken(data.token);
+          setUser(data.user);
+          showAlert('alertContainer', 'Admin authenticated. Loading portal...', 'success');
+          setTimeout(() => {
+            window.location.href = 'admin.html';
+          }, 1000);
+        } else {
+          showAlert('alertContainer', data.message || 'Invalid Admin credentials', 'error');
+          submitBtn.disabled = false;
+        }
+      } catch (err) {
+        console.error('Admin login error:', err);
+        showAlert('alertContainer', 'Network error. Please try again.', 'error');
+        submitBtn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

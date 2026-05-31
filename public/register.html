@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Japa Tracker - Registration</title>
+  <meta name="description" content="Register as a devotee to receive a unique Devotee ID and start tracking your daily Japa rounds.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <div class="app-container">
+    <div class="card">
+      <div class="brand-header">
+        <h1 class="brand-title">DEVOTEE REGISTRATION</h1>
+        <p class="brand-subtitle">JOIN THE SADHANA COMMUNITY</p>
+      </div>
+
+      <div id="alertContainer"></div>
+
+      <form id="registrationForm" onsubmit="handleRegistration(event)">
+        <div class="form-group">
+          <label class="form-label" for="regName">Name</label>
+          <input type="text" id="regName" class="form-input" placeholder="Enter your full name" required autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="regGotra">Gotra</label>
+          <input type="text" id="regGotra" class="form-input" placeholder="e.g. Kashyapa, Bharadwaja" required>
+        </div>
+
+        <div class="form-group" style="display: grid; grid-template-columns: 100px 1fr; gap: 16px;">
+          <div>
+            <label class="form-label" for="regAge">Age</label>
+            <input type="number" id="regAge" class="form-input" min="1" max="150" placeholder="Age" required>
+          </div>
+          <div>
+            <label class="form-label" for="regPhone">Phone Number</label>
+            <input type="tel" id="regPhone" class="form-input" placeholder="e.g. 9876543210" required autocomplete="tel">
+          </div>
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn btn-primary" style="margin-top: 12px;">Register Now</button>
+      </form>
+
+      <p class="register-prompt" style="text-align: center; margin-top: 24px; font-size: 0.9rem; color: var(--text-muted);">
+        Already registered? <a href="index.html">Sign In here</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- Registration Success Modal -->
+  <div class="modal-overlay" id="successModal">
+    <div class="modal-content">
+      <h2 style="font-size: 1.8rem; color: var(--text-main); margin-bottom: 8px;">Registration Successful!</h2>
+      <p style="color: var(--text-muted); font-size: 0.95rem;">Please copy and save your unique Devotee ID. You will use this ID to log in.</p>
+      
+      <div class="id-badge" id="generatedId">SGS01</div>
+      
+      <button class="copy-btn" id="copyBtn" onclick="copyIdToClipboard()">
+        <span id="copyBtnText">Copy to Clipboard</span>
+      </button>
+      
+      <button onclick="closeModalAndRedirect()" class="btn btn-primary">Proceed to Login</button>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Daily Japa Tracking System. Elevate your spiritual metrics.</p>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    let currentGeneratedId = '';
+
+    // Registration controller logic
+    async function handleRegistration(event) {
+      event.preventDefault();
+      clearAlert('alertContainer');
+
+      const name = document.getElementById('regName').value.trim();
+      const gotra = document.getElementById('regGotra').value.trim();
+      const age = document.getElementById('regAge').value.trim();
+      const phone = document.getElementById('regPhone').value.trim();
+      const submitBtn = document.getElementById('submitBtn');
+
+      if (!name || !gotra || !age || !phone) {
+        showAlert('alertContainer', 'Please fill in all registration fields.', 'error');
+        return;
+      }
+
+      if (isNaN(age) || parseInt(age, 10) <= 0) {
+        showAlert('alertContainer', 'Please enter a valid age.', 'error');
+        return;
+      }
+
+      if (!validatePhone(phone)) {
+        showAlert('alertContainer', 'Please enter a valid phone number (8-15 digits).', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, gotra, age, phone })
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          currentGeneratedId = data.devoteeId;
+          document.getElementById('generatedId').textContent = currentGeneratedId;
+          
+          // Trigger the premium modal overlay
+          const modal = document.getElementById('successModal');
+          modal.classList.add('active');
+        } else {
+          showAlert('alertContainer', data.message || 'Registration failed.', 'error');
+          submitBtn.disabled = false;
+        }
+      } catch (err) {
+        console.error('Registration error:', err);
+        showAlert('alertContainer', 'Network error. Please try again.', 'error');
+        submitBtn.disabled = false;
+      }
+    }
+
+    function copyIdToClipboard() {
+      if (currentGeneratedId) {
+        copyToClipboard(currentGeneratedId);
+      }
+    }
+
+    function closeModalAndRedirect() {
+      const modal = document.getElementById('successModal');
+      modal.classList.remove('active');
+      window.location.href = 'index.html';
+    }
+  </script>
+</body>
+</html>

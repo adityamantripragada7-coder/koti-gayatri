@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Japa Tracker - Devotee Dashboard</title>
+  <meta name="description" content="View your personal spiritual stats and log your daily Japa chant counts.">
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    .submission-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--border-radius-lg);
+      padding: 32px;
+      margin-bottom: 24px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container" style="flex-direction: column; justify-content: flex-start;">
+    <div class="nav-bar">
+      <div class="nav-user">
+        <div class="avatar" id="userAvatar">S</div>
+        <div>
+          <h3 id="devoteeGreeting" style="font-size: 1.15rem;">Jai Guru Datta, Devotee</h3>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">SGS Devotee</span>
+        </div>
+      </div>
+      <a href="#" id="logoutBtn" class="logout-link">Sign Out</a>
+    </div>
+
+    <div class="dashboard-layout">
+      <!-- Left Column: Personal Profile Details -->
+      <div class="panel">
+        <h2 class="panel-title">Devotee Profile</h2>
+        <div class="profile-info">
+          <div class="info-item">
+            <span class="info-label">Devotee ID</span>
+            <span class="info-value" id="profileId" style="color: var(--accent-saffron); font-weight: 700; font-family: var(--font-heading);">SGS00</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Full Name</span>
+            <span class="info-value" id="profileName">-</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Gotra</span>
+            <span class="info-value" id="profileGotra">-</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Age</span>
+            <span class="info-value" id="profileAge">-</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Phone</span>
+            <span class="info-value" id="profilePhone">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Submission Form and Log List -->
+      <div>
+        <div class="submission-box">
+          <h2 style="font-size: 1.4rem; margin-bottom: 16px; color: var(--accent-saffron);">Submit Daily Japa</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 20px;">
+            Log your daily chanting rounds. Chanting once is a spiritual step. Enter the number of counts (e.g. 108, 1000) finished today.
+          </p>
+
+          <div id="submissionAlert"></div>
+
+          <form id="japaForm" onsubmit="handleJapaSubmission(event)">
+            <div class="form-group">
+              <label class="form-label" for="japaCount">Japa Count</label>
+              <input type="number" id="japaCount" class="form-input" min="1" placeholder="Enter total counts (e.g. 108)" required>
+            </div>
+            <button type="submit" id="submitBtn" class="btn btn-primary">Submit Today's Count</button>
+          </form>
+        </div>
+
+        <h2 style="font-size: 1.4rem; margin-bottom: 16px;">Submission History</h2>
+        <div class="table-container">
+          <table class="data-table" id="historyTable">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Chant Count</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr>
+                <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 32px 0;">
+                  No submissions found. Submit your first counts above.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Daily Japa Tracking System. Elevate your spiritual metrics.</p>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    // Safeguard route
+    if (checkAuth('devotee')) {
+      loadProfileAndHistory();
+    }
+
+    // Populate data
+    async function loadProfileAndHistory() {
+      try {
+        // Load local storage profile data fast
+        const activeUser = getUser();
+        if (activeUser) {
+          document.getElementById('devoteeGreeting').textContent = `Jai Guru Datta, ${activeUser.name}`;
+          document.getElementById('userAvatar').textContent = activeUser.name.charAt(0).toUpperCase();
+          document.getElementById('profileId').textContent = activeUser.devoteeId;
+        }
+
+        // Fetch official profile details from server
+        const profileRes = await fetch('/api/devotee/profile', {
+          headers: getHeaders()
+        });
+        
+        if (profileRes.ok) {
+          const profileData = await profileRes.json();
+          const user = profileData.user;
+          document.getElementById('profileName').textContent = user.name;
+          document.getElementById('profileGotra').textContent = user.gotra;
+          document.getElementById('profileAge').textContent = user.age;
+          document.getElementById('profilePhone').textContent = user.phone;
+        } else if (profileRes.status === 401 || profileRes.status === 403) {
+          removeToken();
+          window.location.href = 'index.html';
+          return;
+        }
+
+        // Fetch submission logs
+        await loadSubmissionHistory();
+      } catch (err) {
+        console.error('Error fetching dashboard details:', err);
+      }
+    }
+
+    async function loadSubmissionHistory() {
+      try {
+        const historyRes = await fetch('/api/devotee/submissions', {
+          headers: getHeaders()
+        });
+
+        if (historyRes.ok) {
+          const historyData = await historyRes.json();
+          renderHistoryTable(historyData.submissions);
+        }
+      } catch (err) {
+        console.error('History fetch error:', err);
+      }
+    }
+
+    function renderHistoryTable(submissions) {
+      const tbody = document.getElementById('historyBody');
+      if (!submissions || submissions.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 32px 0;">
+              No submissions found. Submit your first counts above.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = submissions.map(sub => {
+        // Formatting UTC/Server date values cleanly
+        const displayDate = new Date(sub.dateString).toLocaleDateString(undefined, { 
+          weekday: 'short', 
+          year: 'numeric', 
+          month: 'short', 
+          day: 'numeric',
+          timeZone: 'UTC' // dateString is YYYY-MM-DD which parses in UTC easily
+        });
+        
+        return `
+          <tr>
+            <td>${displayDate}</td>
+            <td style="font-weight: 600; color: var(--accent-saffron); font-family: var(--font-heading); font-size: 1.05rem;">
+              ${sub.count.toLocaleString()}
+            </td>
+            <td>
+              <span style="color: var(--success); font-weight: 500; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 4px;">
+                ● Submitted
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Submit daily Japa
+    async function handleJapaSubmission(event) {
+      event.preventDefault();
+      clearAlert('submissionAlert');
+
+      const count = document.getElementById('japaCount').value.trim();
+      const submitBtn = document.getElementById('submitBtn');
+
+      if (!count || isNaN(count) || parseInt(count, 10) <= 0) {
+        showAlert('submissionAlert', 'Please enter a valid positive number.', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      // Extract client-side local date string formatted as YYYY-MM-DD
+      const localDate = new Date();
+      const year = localDate.getFullYear();
+      const month = String(localDate.getMonth() + 1).padStart(2, '0');
+      const day = String(localDate.getDate()).padStart(2, '0');
+      const dateString = `${year}-${month}-${day}`;
+
+      try {
+        const response = await fetch('/api/devotee/submit', {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify({ count: parseInt(count, 10), dateString })
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          showAlert('submissionAlert', 'Submitted successfully', 'success');
+          document.getElementById('japaCount').value = '';
+          await loadSubmissionHistory();
+        } else {
+          showAlert('submissionAlert', data.message || 'Submission failed.', 'error');
+        }
+      } catch (err) {
+        console.error('Submission error:', err);
+        showAlert('submissionAlert', 'Network error. Please try again.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
